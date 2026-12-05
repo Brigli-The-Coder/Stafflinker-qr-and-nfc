@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="sq">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>STAFFLINKER.APP – Karta NFC</title>
+<meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
+<meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<style>
+  :root { --bg:#f4f4f4; --ink:#111; --muted:#666; --line:#d4d4d4; --card:#fff; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#141414; --ink:#f2f2f2; --muted:#9a9a9a; --line:#333; --card:#1d1d1d; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:16px; background:var(--bg); color:var(--ink);
+         font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; }
+  h1 { font-size: 20px; font-weight: 500; margin: 4px 0 16px; }
+  .panel { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:16px; }
+  label { display:block; font-size:14px; color:var(--muted); margin:0 0 6px; }
+  .field { margin-bottom:14px; }
+  .field:last-child { margin-bottom:0; }
+  input[type="text"], input[type="url"] {
+    width:100%; padding:11px 12px; font-size:16px; color:var(--ink); background:transparent;
+    border:1px solid var(--line); border-radius:8px; }
+  input[type="file"] { width:100%; font-size:15px; color:var(--ink); }
+  input:focus-visible, button:focus-visible { outline:2px solid #378ADD; outline-offset:2px; }
+  .preview { background:#000; border-radius:12px; overflow:hidden; margin-bottom:16px; }
+  canvas { display:block; width:100%; height:auto; }
+  .actions { display:flex; gap:10px; flex-wrap:wrap; }
+  button { flex:1 1 160px; padding:14px 16px; font-size:16px; font-weight:500; border-radius:10px;
+           border:1px solid var(--ink); background:var(--ink); color:var(--bg); cursor:pointer; }
+  button.alt { background:transparent; color:var(--ink); }
+  .hint { font-size:13px; color:var(--muted); margin:10px 0 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Karta NFC – STAFFLINKER.APP</h1>
+
+  <section class="panel" aria-label="Fushat">
+    <div class="field">
+      <label for="table">Numri i tavolinës</label>
+      <input id="table" type="text" inputmode="numeric" value="07" maxlength="6">
+    </div>
+    <div class="field">
+      <label for="qr">Linku për QR code</label>
+      <input id="qr" type="url" placeholder="https://g.page/r/..." value="https://stafflinker.app">
+    </div>
+    <div class="field">
+      <label for="img">Imazhi në rreth (logo)</label>
+      <input id="img" type="file" accept="image/*">
+    </div>
+  </section>
+
+  <div class="preview"><canvas id="c" width="1920" height="1080" aria-label="Pamje paraprake e kartës"></canvas></div>
+
+  <div class="actions">
+    <button id="save">Ruaj në telefon (PNG)</button>
+    <button id="share" class="alt" hidden>Ndaj / ruaj në galeri</button>
+  </div>
+  <p class="hint">Fotoja del 16:9 (1920×1080). Rrotulloje nga telefoni kur ta përdorësh.</p>
+</main>
+
+<script>
+(function () {
+  var W = 800, H = 450, S = 2.4;
+  var canvas = document.getElementById('c');
+  var ctx = canvas.getContext('2d');
+  var tableEl = document.getElementById('table');
+  var qrEl = document.getElementById('qr');
+  var imgEl = document.getElementById('img');
+  var logo = null;
+  var FONT = 'Georgia, "Times New Roman", serif';
+
+  function spaced(text, x, y, spacing, align) {
+    var widths = [], total = 0, i;
+    for (i = 0; i < text.length; i++) {
+      var w = ctx.measureText(text[i]).width;
+      widths.push(w);
+      total += w + (i < text.length - 1 ? spacing : 0);
+    }
+    var cx = align === 'center' ? x - total / 2 : align === 'right' ? x - total : x;
+    ctx.textAlign = 'left';
+    for (i = 0; i < text.length; i++) {
+      ctx.fillText(text[i], cx, y);
+      cx += widths[i] + spacing;
+    }
+  }
+
+  function drawQR(x, y, size, link) {
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(x, y, size, size);
+    if (!link) {
+      ctx.fillStyle = '#888';
+      ctx.font = '14px ' + FONT;
+      ctx.textAlign = 'center';
+      ctx.fillText('QR', x + size / 2, y + size / 2 + 5);
+      return;
+    }
+    try {
+      var q = qrcode(0, 'M');
+      q.addData(link);
+      q.make();
+      var n = q.getModuleCount();
+      var margin = 6, cell = (size - margin * 2) / n;
+      ctx.fillStyle = '#000';
+      for (var r = 0; r < n; r++) {
+        for (var c = 0; c < n; c++) {
+          if (q.isDark(r, c)) {
+            ctx.fillRect(x + margin + c * cell, y + margin + r * cell, cell + 0.4, cell + 0.4);
+          }
+        }
+      }
+    } catch (e) {
+      ctx.fillStyle = '#c00';
+      ctx.font = '12px ' + FONT;
+      ctx.textAlign = 'center';
+      ctx.fillText('Link shumë i gjatë', x + size / 2, y + size / 2);
+    }
+  }
+
+  function draw() {
+    ctx.setTransform(S, 0, 0, S, 0, 0);
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#fff';
+    ctx.textBaseline = 'alphabetic';
+
+    ctx.font = '28px ' + FONT;
+    spaced('STAFFLINKER.APP', 60, 46, 4, 'left');
+
+    var t = (tableEl.value || '').trim();
+    ctx.font = '24px ' + FONT;
+    spaced(t ? 'TABLE ' + t : 'TABLE', 740, 46, 4, 'right');
+
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'butt';
+    ctx.beginPath(); ctx.moveTo(60, 66); ctx.lineTo(740, 66); ctx.stroke();
+
+    drawQR(345, 90, 110, qrEl.value.trim());
+
+    var cx = 400, cy = 315;
+    ctx.save();
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([0.1, 8]);
+    ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.arc(cx, cy, 75, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+
+    ctx.save();
+    ctx.beginPath(); ctx.arc(cx, cy, 52, 0, Math.PI * 2); ctx.clip();
+    if (logo) {
+      var s = Math.max(104 / logo.width, 104 / logo.height);
+      var iw = logo.width * s, ih = logo.height * s;
+      ctx.fillStyle = '#000';
+      ctx.fillRect(cx - 52, cy - 52, 104, 104);
+      ctx.drawImage(logo, cx - iw / 2, cy - ih / 2, iw, ih);
+    } else {
+      ctx.fillStyle = '#1a1a1a';
+      ctx.fillRect(cx - 52, cy - 52, 104, 104);
+      ctx.fillStyle = '#fff';
+      ctx.font = '13px ' + FONT;
+      ctx.textAlign = 'center';
+      ctx.fillText('imazhi / logo', cx, cy + 4);
+    }
+    ctx.restore();
+
+    ctx.fillStyle = '#fff';
+    ctx.font = '18px ' + FONT;
+    spaced('SCAN THE QR', 325, 151, 2, 'right');
+    spaced('TAP ON THE CIRCLE', 310, 321, 2, 'right');
+
+    ctx.font = '30px ' + FONT;
+    spaced('REVIEW THE', 490, 222, 3, 'left');
+    spaced('SERVICE &', 490, 262, 3, 'left');
+    spaced('THE PLACE', 490, 302, 3, 'left');
+  }
+
+  imgEl.addEventListener('change', function () {
+    var f = imgEl.files && imgEl.files[0];
+    if (!f) { logo = null; draw(); return; }
+    var url = URL.createObjectURL(f);
+    var im = new Image();
+    im.onload = function () { logo = im; draw(); URL.revokeObjectURL(url); };
+    im.src = url;
+  });
+  tableEl.addEventListener('input', draw);
+  qrEl.addEventListener('input', draw);
+
+  function fileName() {
+    var t = (tableEl.value || '').trim().replace(/[^\w-]/g, '');
+    return 'stafflinker-nfc-table-' + (t || 'x') + '.png';
+  }
+  function toBlob(cb) { canvas.toBlob(cb, 'image/png'); }
+
+  document.getElementById('save').addEventListener('click', function () {
+    toBlob(function (blob) {
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = fileName();
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+    });
+  });
+
+  var shareBtn = document.getElementById('share');
+  if (navigator.canShare && navigator.share) {
+    shareBtn.hidden = false;
+    shareBtn.addEventListener('click', function () {
+      toBlob(function (blob) {
+        var file = new File([blob], fileName(), { type: 'image/png' });
+        if (navigator.canShare({ files: [file] })) {
+          navigator.share({ files: [file], title: 'STAFFLINKER.APP' }).catch(function () {});
+        }
+      });
+    });
+  }
+
+  draw();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(draw);
+})();
+</script>
+</body>
+</html>
